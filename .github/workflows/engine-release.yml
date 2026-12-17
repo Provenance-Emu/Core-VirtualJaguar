@@ -1,0 +1,129 @@
+name: Release Virtual Jaguar engine
+# Builds the static engine XCFramework (Scripts/build_engine.sh) on every pull request that
+# touches it. A merge that changes the engine releases it as the next patch version, five
+# minutes after the last merge; a second merge in that time cancels the first and releases
+# both. Push an engine-MAJOR.MINOR.PATCH tag by hand for the first release and for a minor
+# or major version. Modelled on Core-4DO's engine-release.yml.
+on:
+  push:
+    tags: ['engine-*']
+    branches: [provenance]
+    paths:
+      - 'Sources/virtualjaguar-libretro'
+      - 'Scripts/build_engine.sh'
+      - 'Package.swift'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Package.swift'
+      - 'Sources/virtualjaguar-libretro'
+      - 'Scripts/build_engine.sh'
+      - '.github/workflows/engine-release.yml'
+concurrency:
+  # Merges get a group each, so the job groups below decide what a newer merge cancels.
+  group: engine-${{ github.event_name == 'push' && github.ref_type == 'branch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  settle:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: engine-auto-${{ github.repository }}
+      cancel-in-progress: true
+    steps:
+      - name: Wait for further merges
+        run: sleep 300
+  build:
+    needs: settle
+    if: ${{ !cancelled() && (needs.settle.result == 'skipped' || needs.settle.result == 'success') }}
+    # A newer merge takes over a release that is still waiting or building.
+    concurrency:
+      group: engine-${{ github.event_name == 'push' && github.ref_type == 'branch' && format('auto-{0}', github.repository) || format('build-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+    # GitHub's standard macOS image: free for this public repository.
+    runs-on: macos-26
+    steps:
+      - name: Record compiler and SDK versions
+        run: |
+          {
+            echo '```'
+            xcodebuild -version
+            xcrun clang --version
+            for sdk in iphoneos iphonesimulator appletvos appletvsimulator; do
+              printf '%s ' "$sdk"; xcrun --sdk "$sdk" --show-sdk-version
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Build device and simulator XCFramework
+        run: |
+          set -euo pipefail
+          Scripts/build_engine.sh | tee build.log
+          echo "SwiftPM checksum: \`$(tail -n 1 build.log)\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtualJaguarEngine
+          path: build/engine/VirtualJaguarEngine.xcframework.zip
+          if-no-files-found: error
+  publish:
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' }}
+    needs: build
+    # One at a time, and never cancelled once it has started.
+    concurrency:
+      group: engine-publish-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: VirtualJaguarEngine
+      - name: Publish the archive and SwiftPM checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive=VirtualJaguarEngine.xcframework.zip
+          # Without --refs an annotated tag also lists the commit it points at (name^{}).
+          tags=$(git ls-remote --tags origin 'engine-*')
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            # A tag pushed by hand for this commit has released it already.
+            if grep -q "^$GITHUB_SHA" <<<"$tags"; then
+              echo "$GITHUB_SHA is already released; nothing to do" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            latest=$(grep -v '\^{}$' <<<"$tags" | sed 's|.*refs/tags/engine-||' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)
+            if [[ -z "$latest" ]]; then
+              echo "No engine release yet: push an engine-MAJOR.MINOR.PATCH tag for the first one" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            IFS=. read -r major minor patch <<<"$latest"
+            tag="engine-$major.$minor.$((patch + 1))"
+          fi
+          sha256sum "$archive" > "$archive.sha256"
+          {
+            printf 'Built from %s\n\n' "$GITHUB_SHA"
+            printf 'Engine: [virtualjaguar-libretro@%s](https://github.com/Provenance-Emu/virtualjaguar-libretro/commit/%s) (%s)\n\n' \
+              "$(git -C Sources/virtualjaguar-libretro rev-parse --short HEAD)" \
+              "$(git -C Sources/virtualjaguar-libretro rev-parse HEAD)" \
+              "$(git -C Sources/virtualjaguar-libretro describe --tags --always)"
+            printf 'SwiftPM checksum: `%s`\n\n' "$(cut -d' ' -f1 "$archive.sha256")"
+            echo '| Platform | Minimum OS | Device | Simulator |'
+            echo '| --- | --- | --- | --- |'
+            echo '| iOS | 17.0+ | arm64 | arm64 |'
+            echo '| tvOS | 17.0+ | arm64 | arm64 |'
+          } > release.md
+          # A tag pushed by hand must exist; a merge's tag is made with the release.
+          [[ "$GITHUB_REF_TYPE" == tag ]] && target=(--verify-tag) || target=(--target "$GITHUB_SHA")
+          gh release create "$tag" "$archive" "$archive.sha256" "${target[@]}" --title "$tag" --notes-file release.md

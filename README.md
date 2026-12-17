@@ -19,3 +19,20 @@ iOS and tvOS Simulator. Then commit here and bump `Cores/VirtualJaguar` in
 Provenance. To carry a fix that upstream has not merged yet, cherry-pick it
 onto the fork's `provenance` branch. It drops out on its own once upstream
 merges it.
+
+## Engine releases
+
+The engine alone (libjaguar, libretro-common and libchdr, with no Provenance
+modules) is released as a static `VirtualJaguarEngine.xcframework.zip` for iOS
+and tvOS (device and simulator, arm64), with its SHA-256 beside it. The
+`Release Virtual Jaguar engine` workflow builds it on every pull request that
+touches the engine and releases each merge that changes it as the next
+`engine-*` patch version. Push an `engine-MAJOR.MINOR.PATCH` tag for a minor or
+major version. To build it locally:
+
+    Scripts/build_engine.sh
+
+The script sets `PV_VIRTUALJAGUAR_BUILD_ENGINE=1`, which makes `Package.swift`
+expose only the engine targets, so it builds outside a Provenance checkout. The
+release named `1.0` is the old 2018 `PVVirtualJaguar.framework` build and is
+kept as it was.

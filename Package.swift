@@ -1,6 +1,7 @@
 // swift-tools-version:6.0
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
+import Foundation
 import PackageDescription
 
 enum Sources {
@@ -359,3 +360,20 @@ let package = Package(
     cLanguageStandard: .gnu11,
     cxxLanguageStandard: .gnucxx14
 )
+
+// MARK: - Engine release
+
+// The engine alone (libjaguar + libretro-common + libchdr, no Provenance
+// modules) ships as a static XCFramework on this repository's GitHub releases,
+// built by .github/workflows/engine-release.yml. Scripts/build_engine.sh sets
+// PV_VIRTUALJAGUAR_BUILD_ENGINE=1 so this manifest exposes only those targets:
+// the app package depends on ../../PV* by relative path, which only resolves
+// inside a Provenance checkout. Without the variable nothing here changes.
+if ProcessInfo.processInfo.environment["PV_VIRTUALJAGUAR_BUILD_ENGINE"] == "1" {
+    let engineTargets = ["libjaguar", "libretro-common", "libchdr-virtualjaguar"]
+    package.name = "VirtualJaguarEngine"
+    package.platforms = [.iOS(.v17), .tvOS(.v17)]
+    package.dependencies = []
+    package.products = [.library(name: "VirtualJaguarEngine", type: .static, targets: engineTargets)]
+    package.targets = package.targets.filter { engineTargets.contains($0.name) }
+}

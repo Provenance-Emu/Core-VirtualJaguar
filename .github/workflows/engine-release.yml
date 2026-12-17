@@ -56,7 +56,7 @@ jobs:
             done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: true
       - name: Build device and simulator XCFramework
@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           Scripts/build_engine.sh | tee build.log
           echo "SwiftPM checksum: \`$(tail -n 1 build.log)\`" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VirtualJaguarEngine
           path: build/engine/VirtualJaguarEngine.xcframework.zip
@@ -80,10 +80,10 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: VirtualJaguarEngine
       - name: Publish the archive and SwiftPM checksum

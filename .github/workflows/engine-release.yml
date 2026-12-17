@@ -2,8 +2,9 @@ name: Release Virtual Jaguar engine
 # Builds the static engine XCFramework (Scripts/build_engine.sh) on every pull request that
 # touches it. A merge that changes the engine releases it as the next patch version, five
 # minutes after the last merge; a second merge in that time cancels the first and releases
-# both. Push an engine-MAJOR.MINOR.PATCH tag by hand for the first release and for a minor
-# or major version. Modelled on Core-4DO's engine-release.yml.
+# both. For the first release and for a minor or major version, run the workflow by hand on
+# provenance with a version (engine-MAJOR.MINOR.PATCH), or push that tag. Modelled on
+# Core-4DO's engine-release.yml.
 on:
   push:
     tags: ['engine-*']
@@ -13,6 +14,11 @@ on:
       - 'Scripts/build_engine.sh'
       - 'Package.swift'
   workflow_dispatch:
+    inputs:
+      version:
+        description: Tag to release (engine-MAJOR.MINOR.PATCH); leave empty to build only
+        required: false
+        type: string
   pull_request:
     paths:
       - 'Package.swift'
@@ -70,7 +76,9 @@ jobs:
           path: build/engine/VirtualJaguarEngine.xcframework.zip
           if-no-files-found: error
   publish:
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' }}
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'push'
+          || (github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/provenance')) }}
     needs: build
     # One at a time, and never cancelled once it has started.
     concurrency:
@@ -89,6 +97,7 @@ jobs:
       - name: Publish the archive and SwiftPM checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version }}
         run: |
           set -euo pipefail
           archive=VirtualJaguarEngine.xcframework.zip
@@ -96,6 +105,13 @@ jobs:
           tags=$(git ls-remote --tags origin 'engine-*')
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
+          elif [[ -n "${REQUESTED:-}" ]]; then
+            tag="$REQUESTED"
+            [[ "$tag" =~ ^engine-[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $tag" >&2; exit 1; }
+            if grep -q "refs/tags/$tag$" <<<"$tags"; then
+              echo "$tag exists already" >&2
+              exit 1
+            fi
           else
             # A tag pushed by hand for this commit has released it already.
             if grep -q "^$GITHUB_SHA" <<<"$tags"; then
@@ -105,7 +121,7 @@ jobs:
             latest=$(grep -v '\^{}$' <<<"$tags" | sed 's|.*refs/tags/engine-||' \
               | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)
             if [[ -z "$latest" ]]; then
-              echo "No engine release yet: push an engine-MAJOR.MINOR.PATCH tag for the first one" >> "$GITHUB_STEP_SUMMARY"
+              echo "No engine release yet: run this workflow by hand with a version for the first one" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             IFS=. read -r major minor patch <<<"$latest"
@@ -124,6 +140,6 @@ jobs:
             echo '| iOS | 17.0+ | arm64 | arm64 |'
             echo '| tvOS | 17.0+ | arm64 | arm64 |'
           } > release.md
-          # A tag pushed by hand must exist; a merge's tag is made with the release.
+          # A tag pushed by hand must exist; a merge's or a manual run's tag is made with the release.
           [[ "$GITHUB_REF_TYPE" == tag ]] && target=(--verify-tag) || target=(--target "$GITHUB_SHA")
           gh release create "$tag" "$archive" "$archive.sha256" "${target[@]}" --title "$tag" --notes-file release.md

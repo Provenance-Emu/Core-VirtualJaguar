@@ -27,8 +27,9 @@ modules) is released as a static `VirtualJaguarEngine.xcframework.zip` for iOS
 and tvOS (device and simulator, arm64), with its SHA-256 beside it. The
 `Release Virtual Jaguar engine` workflow builds it on every pull request that
 touches the engine and releases each merge that changes it as the next
-`engine-*` patch version. Push an `engine-MAJOR.MINOR.PATCH` tag for a minor or
-major version. To build it locally:
+`engine-*` patch version. For a minor or major version, run the workflow by
+hand on `provenance` with an `engine-MAJOR.MINOR.PATCH` version, or push that
+tag. To build it locally:
 
     Scripts/build_engine.sh
 

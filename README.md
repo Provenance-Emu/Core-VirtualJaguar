@@ -23,8 +23,8 @@ merges it.
 ## Engine releases
 
 The engine alone (libjaguar, libretro-common and libchdr, with no Provenance
-modules) is released as a static `VirtualJaguarEngine.xcframework.zip` for iOS
-and tvOS (device and simulator, arm64), with its SHA-256 beside it. The
+modules) is released as a static `VirtualJaguarEngine.xcframework.zip` for arm64
+iOS, tvOS and visionOS (device and simulator), Mac Catalyst and macOS, with its SHA-256 beside it. The
 `Release Virtual Jaguar engine` workflow builds it on every pull request that
 touches the engine and releases each merge that changes it as the next
 `engine-*` patch version. For a minor or major version, run the workflow by

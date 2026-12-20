@@ -57,7 +57,7 @@ jobs:
             echo '```'
             xcodebuild -version
             xcrun clang --version
-            for sdk in iphoneos iphonesimulator appletvos appletvsimulator; do
+            for sdk in iphoneos iphonesimulator appletvos appletvsimulator macosx xros xrsimulator; do
               printf '%s ' "$sdk"; xcrun --sdk "$sdk" --show-sdk-version
             done
             echo '```'

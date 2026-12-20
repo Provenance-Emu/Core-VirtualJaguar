@@ -372,7 +372,7 @@ let package = Package(
 if ProcessInfo.processInfo.environment["PV_VIRTUALJAGUAR_BUILD_ENGINE"] == "1" {
     let engineTargets = ["libjaguar", "libretro-common", "libchdr-virtualjaguar"]
     package.name = "VirtualJaguarEngine"
-    package.platforms = [.iOS(.v17), .tvOS(.v17)]
+    package.platforms = [.iOS(.v17), .tvOS(.v17), .macCatalyst(.v17), .macOS(.v14), .visionOS(.v1)]
     package.dependencies = []
     package.products = [.library(name: "VirtualJaguarEngine", type: .static, targets: engineTargets)]
     package.targets = package.targets.filter { engineTargets.contains($0.name) }

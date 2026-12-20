@@ -139,6 +139,9 @@ jobs:
             echo '| --- | --- | --- | --- |'
             echo '| iOS | 17.0+ | arm64 | arm64 |'
             echo '| tvOS | 17.0+ | arm64 | arm64 |'
+            echo '| Mac Catalyst | 17.0+ | arm64 | — |'
+            echo '| macOS | 14.0+ | arm64 | — |'
+            echo '| visionOS | 1.0+ | arm64 | arm64 |'
           } > release.md
           # A tag pushed by hand must exist; a merge's or a manual run's tag is made with the release.
           [[ "$GITHUB_REF_TYPE" == tag ]] && target=(--verify-tag) || target=(--target "$GITHUB_SHA")

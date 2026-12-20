@@ -105,6 +105,17 @@ jobs:
           tags=$(git ls-remote --tags origin 'engine-*')
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
+            # Publishing with a maintainer token also dispatches a tag build. Check
+            # the published bytes instead of trying to create the release twice.
+            if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" == false ]]; then
+              published=$(mktemp -d)
+              gh release download "$tag" --dir "$published" -p "$archive" -p "$archive.sha256"
+              checksum=$(cut -d' ' -f1 "$published/$archive.sha256")
+              [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+              printf '%s  %s\n' "$checksum" "$published/$archive" | sha256sum --check -
+              echo "Verified the existing $tag archive" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
           elif [[ -n "${REQUESTED:-}" ]]; then
             tag="$REQUESTED"
             [[ "$tag" =~ ^engine-[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $tag" >&2; exit 1; }

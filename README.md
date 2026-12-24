@@ -1,5 +1,12 @@
 # Core-VirtualJaguar
-Atari Jaguar : https://icculus.org/virtualjaguar/
+
+This package integrates the [Virtual Jaguar](https://virtualjaguar.org/)
+Atari Jaguar emulator with Provenance. See the
+[compatibility matrix](https://virtualjaguar.org/compatibility.html)
+for per-game results.
+
+The [original project site](https://icculus.org/virtualjaguar/) documents
+earlier standalone releases.
 
 ## Updating the core
 
